@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>for suji</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Quicksand:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE tender, quiet, late night
+   IDEA a constellation he draws himself
+   PICTURE deep night sky, heart of stars joined by gold light
+   COLOUR midnight blue-violet, starlight white, warm gold, soft pink
+   TYPE Dancing Script for the words, Quicksand for small hints */
+html,body{margin:0;height:100%;background:#03030c;overflow:hidden;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100vw;height:100vh;height:100dvh;cursor:pointer}
+.t{position:fixed;left:0;right:0;text-align:center;pointer-events:none;transition:opacity 1.4s ease, transform 1.4s ease}
+#top{top:9vh;font:500 15px Quicksand,sans-serif;color:#b9b6e6;letter-spacing:.02em;opacity:0}
+#msg{top:12vh;font:700 clamp(30px,8vw,54px)/1.1 'Dancing Script',cursive;color:#fff2f6;text-shadow:0 0 18px rgba(255,150,190,.7);opacity:0;transform:translateY(10px);padding:0 16px}
+#love{bottom:13vh;font:700 clamp(36px,10vw,64px)/1 'Dancing Script',cursive;color:#ffd58a;text-shadow:0 0 22px rgba(255,200,110,.75);opacity:0;transform:translateY(10px)}
+#again{position:fixed;bottom:calc(4vh + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:none;border:1px solid rgba(200,195,255,.3);color:#b9b6e6;font:500 14px Quicksand,sans-serif;padding:10px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:opacity 1s;min-height:44px}
+#again.on{opacity:1;pointer-events:auto}
+.show{opacity:1!important;transform:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="t" id="top">tap the stars shawty ✨</div>
+<button id="again">again</button>
+<script>
+{
+// ===== change these =====
+const MESSAGE = "You the best suji boy";
+const CLOSING = "i love u baby";
+// ========================
+
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const $ = id => document.getElementById(id);
+document.fonts && document.fonts.load("700 20px 'Dancing Script'");
+
+let W, H, dpr, sky = [], band = [], nodes = [], shooters = [], burst = [];
+let step = 0, lines = [], done = 0, t0 = performance.now(), last = 0, hintTimer = 0;
+
+function heartPts(n, cx, cy, s) {
+  // sample densely, then pick n points evenly spaced along the outline
+  const raw = [];
+  for (let i = 0; i <= 600; i++) {
+    const a = Math.PI + i / 600 * Math.PI * 2; // start at the bottom tip
+    raw.push({x: cx + 16 * Math.sin(a) ** 3 * s,
+              y: cy - (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * s});
+  }
+  const d = [0];
+  for (let i = 1; i < raw.length; i++) d.push(d[i - 1] + Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y));
+  const L = d[d.length - 1], pts = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) { const want = k / n * L; while (d[j] < want) j++; pts.push(raw[j]); }
+  return pts;
+}
+
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  sky = Array.from({length: Math.round(W * H / 2200)}, () => ({
+    x: Math.random() * W, y: Math.random() * H, r: Math.random() ** 2 * 1.4 + 0.25,
+    p: Math.random() * 6.28, s: 0.4 + Math.random() * 2.2,
+    hue: Math.random() < 0.15 ? "255,220,200" : Math.random() < 0.3 ? "200,215,255" : "245,245,255"
+  }));
+  // faint milky way band
+  band = Array.from({length: Math.round(W * H / 900)}, () => {
+    const u = Math.random(), off = (Math.random() + Math.random() + Math.random() - 1.5) * 0.18;
+    return {x: u * W + off * H * 0.6, y: H * (0.95 - u * 0.75) + off * H, r: Math.random() * 0.7 + 0.15, a: Math.random() * 0.5};
+  });
+  const s = Math.min(W, H * 0.8) / 42;
+  const pts = heartPts(16, W / 2, H * 0.5, s);
+  nodes = pts.map((p, i) => ({...p, lit: nodes[i]?.lit || 0}));
+}
+addEventListener("resize", resize); resize();
+
+function reset() {
+  step = 0; lines = []; done = 0; burst = []; hintTimer = 0;
+  nodes.forEach(n => n.lit = 0);
+  $("again").classList.remove("on");
+  $("top").classList.add("show");
+  t0 = performance.now();
+}
+
+function tap(x, y) {
+  if (done) return;
+  const n = nodes[step % nodes.length];
+  const hitR = Math.max(48, Math.min(W, H) * 0.09);
+  // generous: tap near the glowing star, or anywhere after a few misses
+  if (Math.hypot(x - n.x, y - n.y) < hitR || hintTimer > 2.5) {
+    hintTimer = 0;
+    n.lit = 1;
+    for (let i = 0; i < 14; i++) burst.push(spark(n.x, n.y, 60));
+    if (step > 0) lines.push({a: nodes[step - 1], b: n, p: 0});
+    step++;
+    if (step === nodes.length) {
+      lines.push({a: nodes[nodes.length - 1], b: nodes[0], p: 0});
+      setTimeout(finish, 700);
+    }
+    if (step === 1) $("top").classList.remove("show");
+  }
+}
+cv.addEventListener("pointerdown", e => tap(e.clientX, e.clientY));
+$("again").addEventListener("click", reset);
+
+function spark(x, y, sp) {
+  const a = Math.random() * 6.28, v = sp * (0.3 + Math.random());
+  return {x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: 0.8 + Math.random() * 1.2, r: 1 + Math.random() * 1.8};
+}
+
+function finish() {
+  done = performance.now();
+  const cx = W / 2, cy = H * 0.5;
+  for (let i = 0; i < 160; i++) burst.push(spark(cx, cy, 220));
+  setTimeout(() => $("again").classList.add("on"), 3800);
+}
+
+function glowStar(x, y, r, a, col) {
+  const gr = g.createRadialGradient(x, y, 0, x, y, r * 6);
+  gr.addColorStop(0, `rgba(${col},${a})`);
+  gr.addColorStop(0.15, `rgba(${col},${a * 0.5})`);
+  gr.addColorStop(1, `rgba(${col},0)`);
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 6, 0, 7); g.fill();
+  g.strokeStyle = `rgba(${col},${a * 0.6})`; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(x - r * 4, y); g.lineTo(x + r * 4, y); g.moveTo(x, y - r * 4); g.lineTo(x, y + r * 4); g.stroke();
+  g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(x, y, r * 0.8, 0, 7); g.fill();
+}
+
+function frame(now) {
+  const t = (now - t0) / 1000, dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+  hintTimer += dt;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  // sky
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#04041a"); bg.addColorStop(0.55, "#0d0a2e"); bg.addColorStop(1, "#1d0f33");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const neb = g.createRadialGradient(W * 0.7, H * 0.3, 0, W * 0.7, H * 0.3, Math.max(W, H) * 0.6);
+  neb.addColorStop(0, "rgba(120,60,170,0.18)"); neb.addColorStop(1, "rgba(120,60,170,0)");
+  g.fillStyle = neb; g.fillRect(0, 0, W, H);
+  const neb2 = g.createRadialGradient(W * 0.2, H * 0.75, 0, W * 0.2, H * 0.75, Math.max(W, H) * 0.5);
+  neb2.addColorStop(0, "rgba(220,80,140,0.10)"); neb2.addColorStop(1, "rgba(220,80,140,0)");
+  g.fillStyle = neb2; g.fillRect(0, 0, W, H);
+
+  for (const b of band) { g.fillStyle = `rgba(230,225,255,${b.a})`; g.fillRect(b.x, b.y, b.r, b.r); }
+  for (const s of sky) {
+    const a = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * s.s + s.p)) ** 2;
+    g.fillStyle = `rgba(${s.hue},${a})`;
+    g.beginPath(); g.arc(s.x, s.y, s.r, 0, 7); g.fill();
+  }
+
+  // shooting stars
+  if (Math.random() < 0.006) shooters.push({x: Math.random() * W, y: Math.random() * H * 0.4, vx: -380 - Math.random() * 200, vy: 180 + Math.random() * 120, life: 0});
+  shooters = shooters.filter(s => (s.life += dt) < 1);
+  for (const s of shooters) {
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    const a = Math.sin(Math.PI * s.life);
+    const lg = g.createLinearGradient(s.x, s.y, s.x - s.vx * 0.18, s.y - s.vy * 0.18);
+    lg.addColorStop(0, `rgba(255,255,255,${a})`); lg.addColorStop(1, "rgba(255,255,255,0)");
+    g.strokeStyle = lg; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - s.vx * 0.18, s.y - s.vy * 0.18); g.stroke();
+  }
+
+  // filled heart glow once complete
+  const fin = done ? Math.min(1, (now - done) / 1500) : 0;
+  if (fin > 0) {
+    const beat = 1 + 0.04 * Math.max(0, Math.sin((now - done) / 1000 * 5)) ** 4;
+    g.save(); g.translate(W / 2, H * 0.5); g.scale(beat, beat); g.translate(-W / 2, -H * 0.5);
+    g.beginPath(); nodes.forEach((n, i) => i ? g.lineTo(n.x, n.y) : g.moveTo(n.x, n.y)); g.closePath();
+    const hg = g.createRadialGradient(W / 2, H * 0.47, 0, W / 2, H * 0.5, Math.min(W, H) * 0.4);
+    hg.addColorStop(0, `rgba(255,225,235,${0.95 * fin})`); hg.addColorStop(1, `rgba(255,150,190,${0.9 * fin})`);
+    g.fillStyle = hg; g.fill();
+    // words inside the heart, in black, sized to fit
+    const sc = Math.min(W, H * 0.8) / 42, cx = W / 2, cy = H * 0.5;
+    const el = (now - done) / 1000;
+    const fit = (txt, maxW, maxF) => {
+      let f = maxF; g.font = `700 ${f}px 'Dancing Script', cursive`;
+      const w = g.measureText(txt).width; if (w > maxW) { f *= maxW / w; g.font = `700 ${f}px 'Dancing Script', cursive`; }
+      return f;
+    };
+    g.fillStyle = "#000"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.globalAlpha = Math.max(0, Math.min(1, (el - 0.9) / 1));
+    fit(MESSAGE, sc * 21, sc * 2.6); g.fillText(MESSAGE, cx, cy - sc * 1.5);
+    g.globalAlpha = Math.max(0, Math.min(1, (el - 2.2) / 1));
+    fit(CLOSING, sc * 15, sc * 3); g.fillText(CLOSING, cx, cy + sc * 4.5);
+    g.globalAlpha = 1;
+    g.restore();
+  }
+
+  // constellation lines
+  g.lineCap = "round";
+  for (const l of lines) {
+    l.p = Math.min(1, l.p + dt * 3);
+    const x = l.a.x + (l.b.x - l.a.x) * l.p, y = l.a.y + (l.b.y - l.a.y) * l.p;
+    g.strokeStyle = "rgba(255,200,120,0.25)"; g.lineWidth = 7;
+    g.beginPath(); g.moveTo(l.a.x, l.a.y); g.lineTo(x, y); g.stroke();
+    g.strokeStyle = fin ? `rgba(255,${220 - 60 * fin},${160 + 20 * fin},0.95)` : "rgba(255,225,160,0.95)"; g.lineWidth = 1.8;
+    g.beginPath(); g.moveTo(l.a.x, l.a.y); g.lineTo(x, y); g.stroke();
+  }
+
+  // constellation stars
+  nodes.forEach((n, i) => {
+    const isNext = !done && i === step % nodes.length;
+    if (n.lit) glowStar(n.x, n.y, 3.2, 1, fin ? "255,170,200" : "255,220,150");
+    else if (isNext) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 4);
+      glowStar(n.x, n.y, 3 + pulse * 1.6, 0.7 + 0.3 * pulse, "200,210,255");
+      g.strokeStyle = `rgba(200,210,255,${0.5 * (1 - pulse)})`; g.lineWidth = 1.5;
+      g.beginPath(); g.arc(n.x, n.y, 12 + pulse * 18, 0, 7); g.stroke();
+    } else glowStar(n.x, n.y, 1.8, 0.45 + 0.15 * Math.sin(t * 2 + i), "200,210,255");
+  });
+
+  // sparks
+  burst = burst.filter(p => (p.life += dt) < p.max);
+  for (const p of burst) {
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.97; p.vy = p.vy * 0.97 + 20 * dt;
+    const a = 1 - p.life / p.max;
+    g.fillStyle = `rgba(255,${200 + 40 * a | 0},${170},${a})`;
+    g.beginPath(); g.arc(p.x, p.y, p.r * a + 0.3, 0, 7); g.fill();
+  }
+
+  requestAnimationFrame(frame);
+}
+setTimeout(() => $("top").classList.add("show"), 600);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
